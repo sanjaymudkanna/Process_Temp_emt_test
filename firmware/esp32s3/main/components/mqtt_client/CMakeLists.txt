@@ -1,0 +1,1 @@
+idf_component_register(SRCS "mqtt_client_aws.c" INCLUDE_DIRS "." REQUIRES mqtt)

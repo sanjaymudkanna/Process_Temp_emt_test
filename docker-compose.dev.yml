@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  # Local MQTT broker for development
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - ./mosquitto/data:/mosquitto/data
+      - ./mosquitto/log:/mosquitto/log
+    restart: unless-stopped
+  
+  # PostgreSQL as Timestream alternative for local dev
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: oven_telemetry
+      POSTGRES_USER: oven
+      POSTGRES_PASSWORD: ovenpass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    restart: unless-stopped
+  
+  # Lambda function local runtime
+  lambda-local:
+    image: public.ecr.aws/lambda/python:3.11
+    volumes:
+      - ./cloud/lambdas/telemetry_processor:/var/task
+    environment:
+      - TIMESTREAM_DB=oven_telemetry
+      - TIMESTREAM_TABLE=telemetry_raw
+      - SNS_TOPIC_ARN=arn:aws:sns:local:000000000000:oven-alerts
+      - AWS_ENDPOINT_URL=http://localstack:4566
+    command: handler.lambda_handler
+  
+  # LocalStack for AWS service emulation
+  localstack:
+    image: localstack/localstack:latest
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=iot,sns,sqs,s3,dynamodb
+      - DEBUG=1
+      - DATA_DIR=/tmp/localstack/data
+    volumes:
+      - localstack_data:/tmp/localstack
+      - "/var/run/docker.sock:/var/run/docker.sock"
+  
+  # Grafana for visualization
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./ops/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./ops/grafana/datasources:/etc/grafana/provisioning/datasources
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  localstack_data:
+  grafana_data:

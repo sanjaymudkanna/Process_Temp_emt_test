@@ -1,0 +1,31 @@
+version: '3.8'
+
+services:
+  simulator:
+    build: .
+    environment:
+      - AWS_IOT_ENDPOINT=${AWS_IOT_ENDPOINT}
+    volumes:
+      - ./certs:/app/certs:ro
+    command: >
+      --devices ${NUM_DEVICES:-200}
+      --interval ${TELEMETRY_INTERVAL:-5}
+      --iot-endpoint ${AWS_IOT_ENDPOINT}
+      --anomaly-rate ${ANOMALY_RATE:-0.01}
+      --speed-profile ${SPEED_PROFILE:-constant}
+      --metrics-port 8000
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  # Mosquitto MQTT broker for local development (optional)
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - ./mosquitto/data:/mosquitto/data
+      - ./mosquitto/log:/mosquitto/log
+    restart: unless-stopped

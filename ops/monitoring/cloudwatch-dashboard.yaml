@@ -1,0 +1,104 @@
+# CloudWatch Dashboard Configuration
+# Deploy via Terraform or AWS CLI
+
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'CloudWatch Dashboard for Oven IoT Solution'
+
+Resources:
+  OvenIoTDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: OvenIoT-Production
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "metric",
+              "properties": {
+                "metrics": [
+                  ["AWS/IoT", "PublishIn.Success", {"stat": "Sum"}],
+                  [".", "PublishIn.Failure", {"stat": "Sum"}]
+                ],
+                "period": 300,
+                "stat": "Sum",
+                "region": "${AWS::Region}",
+                "title": "IoT Core - Publish Metrics",
+                "yAxis": {
+                  "left": {
+                    "min": 0
+                  }
+                }
+              }
+            },
+            {
+              "type": "metric",
+              "properties": {
+                "metrics": [
+                  ["AWS/Lambda", "Invocations", {"stat": "Sum", "dimensions": {"FunctionName": "oven-iot-telemetry-processor"}}],
+                  [".", "Errors", {"stat": "Sum", "dimensions": {"FunctionName": "oven-iot-telemetry-processor"}}],
+                  [".", "Throttles", {"stat": "Sum", "dimensions": {"FunctionName": "oven-iot-telemetry-processor"}}]
+                ],
+                "period": 300,
+                "stat": "Sum",
+                "region": "${AWS::Region}",
+                "title": "Lambda - Telemetry Processor"
+              }
+            },
+            {
+              "type": "metric",
+              "properties": {
+                "metrics": [
+                  ["AWS/Kinesis", "IncomingRecords", {"stat": "Sum", "dimensions": {"StreamName": "oven-iot-telemetry"}}],
+                  [".", "IncomingBytes", {"stat": "Sum", "dimensions": {"StreamName": "oven-iot-telemetry"}}]
+                ],
+                "period": 300,
+                "stat": "Sum",
+                "region": "${AWS::Region}",
+                "title": "Kinesis - Telemetry Stream"
+              }
+            },
+            {
+              "type": "log",
+              "properties": {
+                "query": "SOURCE '/aws/lambda/oven-iot-telemetry-processor'\n| fields @timestamp, device_id, alarms\n| filter alarms like /SAFETY/\n| sort @timestamp desc\n| limit 20",
+                "region": "${AWS::Region}",
+                "title": "Recent Safety Alarms",
+                "stacked": false
+              }
+            }
+          ]
+        }
+
+  # Alarms
+  HighErrorRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: OvenIoT-HighErrorRate
+      AlarmDescription: Lambda error rate > 5%
+      MetricName: Errors
+      Namespace: AWS/Lambda
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 5
+      ComparisonOperator: GreaterThanThreshold
+      Dimensions:
+        - Name: FunctionName
+          Value: oven-iot-telemetry-processor
+      TreatMissingData: notBreaching
+  
+  KinesisIteratorAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: OvenIoT-KinesisIteratorAge
+      AlarmDescription: Kinesis iterator age > 1 minute (processing lag)
+      MetricName: GetRecords.IteratorAgeMilliseconds
+      Namespace: AWS/Kinesis
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 60000
+      ComparisonOperator: GreaterThanThreshold
+      Dimensions:
+        - Name: StreamName
+          Value: oven-iot-telemetry

@@ -1,0 +1,36 @@
+idf_component_register(
+    SRCS 
+        "main.c"
+        "tasks/task_sensor_read.c"
+        "tasks/task_processing.c"
+        "tasks/task_comm.c"
+        "tasks/task_ota.c"
+        "tasks/task_safety.c"
+        "tasks/task_ble_admin.c"
+    INCLUDE_DIRS 
+        "."
+        "tasks"
+    REQUIRES 
+        sensor_manager
+        ble_client
+        conveyor_manager
+        safety_manager
+        mqtt_client
+        ota_manager
+        storage
+        watchdog
+        telemetry_formatter
+        nvs_flash
+        esp_wifi
+        esp_event
+        esp_netif
+        esp_http_client
+        esp_https_ota
+        mqtt
+        json
+        driver
+        spi_flash
+        esp_partition
+        app_update
+        bootloader_support
+)

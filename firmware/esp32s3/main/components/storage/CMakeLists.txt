@@ -1,0 +1,1 @@
+idf_component_register(SRCS "storage_manager.c" INCLUDE_DIRS "." REQUIRES esp_partition wear_levelling)

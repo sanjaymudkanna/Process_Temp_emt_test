@@ -1,0 +1,65 @@
+name: Firmware CI/CD
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'firmware/**'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'firmware/**'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+      
+      - name: Setup ESP-IDF
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.1
+          target: esp32s3
+      
+      - name: Build firmware
+        working-directory: firmware/esp32s3
+        run: |
+          . $IDF_PATH/export.sh
+          idf.py build
+      
+      - name: Run unit tests
+        working-directory: firmware/esp32s3
+        run: |
+          . $IDF_PATH/export.sh
+          idf.py test
+      
+      - name: Sign firmware (production only)
+        if: github.ref == 'refs/heads/main'
+        working-directory: firmware/esp32s3
+        run: |
+          # Sign firmware binary
+          python $IDF_PATH/components/esptool_py/esptool/espsecure.py \
+            sign_data --keyfile ${{ secrets.FIRMWARE_SIGNING_KEY }} \
+            --version 2 \
+            build/oven_firmware.bin \
+            build/oven_firmware_signed.bin
+      
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: firmware-esp32s3
+          path: firmware/esp32s3/build/*.bin
+          retention-days: 30
+      
+      - name: Upload to S3 for OTA
+        if: github.ref == 'refs/heads/main'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: us-east-1
+        run: |
+          aws s3 cp firmware/esp32s3/build/oven_firmware_signed.bin \
+            s3://${{ secrets.OTA_BUCKET }}/firmware/v$(date +%Y%m%d-%H%M%S)/oven_firmware.bin
